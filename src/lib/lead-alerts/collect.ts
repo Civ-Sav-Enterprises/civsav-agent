@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gte, inArray, isNull } from "drizzle-orm";
-import { addDays, format, subDays } from "date-fns";
+import { format, subDays } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import { getDb } from "../db";
 import { clientPlatformAccounts, clients, metricSnapshots, rawResponses } from "../db/schema";
@@ -8,12 +8,14 @@ import { connectorRegistry } from "../connectors/registry";
 import type { Platform } from "../connectors/types";
 import { countedLeadSources, leadSourceInfo, leadsFromSnapshot, type LeadSource } from "../leads/sources";
 import { isSensitivity, type DayValue, type LeadAlertSensitivity, type LeadSeries, type TodaySoFar } from "./detect";
+import { buildSourceDays, dateRange } from "./series";
 
 // Builds each client's daily lead series per counted source from the
 // stored snapshots, and (for the afternoon check) asks the fast lead
 // platforms for today so far. A connected source with no snapshot on a
 // synced day had no leads that day (the sync writes no snapshot for an
-// empty day); a day whose sync failed is unknown, never zero.
+// empty day); a day whose sync failed or hasn't run yet is unknown, never
+// zero (see series.ts).
 
 const KEY = "yyyy-MM-dd";
 const HISTORY_DAYS = 70;
@@ -40,12 +42,6 @@ function isObj(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function dateRange(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (let d = new Date(`${from}T12:00:00Z`); format(d, KEY) <= to; d = addDays(d, 1)) out.push(format(d, KEY));
-  return out;
-}
-
 export async function collectLeadInputs(now: Date): Promise<ClientLeadInput[]> {
   const db = await getDb();
   const live = await db.select().from(clients).where(and(eq(clients.active, true), isNull(clients.archivedAt)));
@@ -53,6 +49,7 @@ export async function collectLeadInputs(now: Date): Promise<ClientLeadInput[]> {
   const ids = live.map((c) => c.id);
   const leadPlatforms: Platform[] = ["lead_dashboard", "ghl", "openphone", "meta", "google_ads"];
   const since = format(subDays(now, HISTORY_DAYS + 1), KEY);
+  const runsSince = subDays(now, 4);
 
   const [accounts, snapshots, raws] = await Promise.all([
     db
@@ -66,7 +63,7 @@ export async function collectLeadInputs(now: Date): Promise<ClientLeadInput[]> {
     db
       .select({ clientId: rawResponses.clientId, platform: rawResponses.platform, fetchedAt: rawResponses.fetchedAt, payload: rawResponses.payload })
       .from(rawResponses)
-      .where(and(inArray(rawResponses.clientId, ids), inArray(rawResponses.platform, leadPlatforms), gte(rawResponses.fetchedAt, subDays(now, 4)))),
+      .where(and(inArray(rawResponses.clientId, ids), inArray(rawResponses.platform, leadPlatforms), gte(rawResponses.fetchedAt, runsSince))),
   ]);
 
   const out: ClientLeadInput[] = [];
@@ -85,20 +82,13 @@ export async function collectLeadInputs(now: Date): Promise<ClientLeadInput[]> {
         .filter((r) => r.clientId === client.id && r.platform === info.platform)
         .sort((a, b) => a.fetchedAt.getTime() - b.fetchedAt.getTime());
 
-      // Days whose sync failed: the morning sync fetches the day before.
-      const failedDays = new Set(
-        runs
-          .filter((r) => isObj(r.payload) && "error" in r.payload)
-          .map((r) => format(subDays(toZonedTime(r.fetchedAt, client.timezone), 1), KEY)),
-      );
-      const byDate = new Map(snaps.map((s) => [s.date, leadsFromSnapshot(source, s.metrics)]));
-      const first = snaps.map((s) => s.date).sort()[0];
-      const days: DayValue[] = first
-        ? dateRange(first, yesterday).map((date) => ({
-            date,
-            value: byDate.has(date) ? (byDate.get(date) ?? null) : failedDays.has(date) ? null : 0,
-          }))
-        : [];
+      const days: DayValue[] = buildSourceDays({
+        snapshots: snaps.map((s) => ({ date: s.date, leads: leadsFromSnapshot(source, s.metrics) })),
+        runs: runs.map((r) => ({ fetchedAt: r.fetchedAt, failed: isObj(r.payload) && "error" in r.payload })),
+        timezone: client.timezone,
+        yesterday,
+        runsSince,
+      });
 
       const latest = runs[runs.length - 1];
       let dataProblem: string | null = null;
@@ -112,14 +102,16 @@ export async function collectLeadInputs(now: Date): Promise<ClientLeadInput[]> {
       sources.push({ source, label: info.label, days, dataProblem });
     }
 
-    // Total: the sources that are syncing, added up per day.
+    // Total: the sources that are syncing, added up per day. A day any of
+    // them can't account for is unknown — leads that source didn't report
+    // may well have come in.
     const healthy = sources.filter((s) => !s.dataProblem && s.days.length > 0);
     const firstTotal = healthy.map((s) => s.days[0].date).sort()[0];
     const totalDays: DayValue[] = firstTotal
       ? dateRange(firstTotal, yesterday).map((date) => {
           const values = healthy.map((s) => s.days.find((d) => d.date === date)?.value).filter((v): v is number | null => v !== undefined);
-          const known = values.filter((v): v is number => v !== null);
-          return { date, value: values.length > 0 && known.length === 0 ? null : known.reduce((a, b) => a + b, 0) };
+          if (values.length === 0 || values.some((v) => v === null)) return { date, value: null };
+          return { date, value: (values as number[]).reduce((a, b) => a + b, 0) };
         })
       : [];
 
