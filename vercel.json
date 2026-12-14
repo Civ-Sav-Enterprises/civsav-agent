@@ -13,10 +13,6 @@
       "schedule": "0 6 1 * *"
     },
     {
-      "path": "/api/cron/seo-monthly-digest",
-      "schedule": "0 8 4 * *"
-    },
-    {
       "path": "/api/cron/access-report",
       "schedule": "0 9 * * 1"
     },

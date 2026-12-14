@@ -1,6 +1,4 @@
 import { dailyDigestContent, type DailyDigestInput } from "../insights/daily-digest";
-import type { DigestSummary } from "../seo/digest";
-import { formatPercent } from "../dashboard/format";
 import type { EmailMessage } from "./resend";
 import type { AccessReport } from "../settings/access-report";
 import type { ClientHealthEntry } from "../analysis/queries";
@@ -92,48 +90,6 @@ export function buildDailyDigestEmail(input: DailyDigestInput): Omit<EmailMessag
       footerText(input.appUrl),
     ),
     text: textLines.join("\n"),
-  };
-}
-
-function pct(value: number | null): string {
-  return value === null ? "n/a" : formatPercent(value * 100);
-}
-
-export function buildSeoDigestEmail(s: DigestSummary, appUrl: string | null): Omit<EmailMessage, "to"> {
-  const tc = s.tierCounts;
-  const stat = (label: string, value: string) =>
-    `<td style="padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;width:50%;"><div style="font-size:12px;color:${MUTED};">${esc(label)}</div><div style="font-size:18px;font-weight:600;margin-top:2px;">${esc(value)}</div></td>`;
-
-  let body = `<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="margin-top:8px;">
-<tr>${stat("Google clicks this month", s.clicksNewest.toLocaleString())}${stat("vs last month", pct(s.momPct))}</tr>
-<tr>${stat("Keywords gained / lost", `+${s.keywordsGained} / -${s.keywordsLost}`)}${stat("New referring domains", s.newReferringDomainsSum.toLocaleString())}</tr>
-</table>`;
-  body += heading("Clients by size", MUTED);
-  body += `<p style="margin:0;">Strong ${tc.strong} · Moderate ${tc.moderate} · Small ${tc.small} · Minimal ${tc.minimal} · No data ${tc.no_data}</p>`;
-  if (s.fallingFast.length > 0) body += heading(`Falling fast (${s.fallingFast.length})`, "#b91c1c") + `<p style="margin:0;">${esc(s.fallingFast.join(", "))}</p>`;
-  if (s.growingFast.length > 0) body += heading(`Growing fast (${s.growingFast.length})`, "#15803d") + `<p style="margin:0;">${esc(s.growingFast.join(", "))}</p>`;
-  if (s.lowVolCount > 0)
-    body += `<p style="margin:14px 0 0;font-size:12px;color:${MUTED};">${s.lowVolCount} client(s) have too few clicks for a trend to mean anything, so they're left out of the above.</p>`;
-  if (appUrl) body += button(`${appUrl}/seo`, "Open the SEO page");
-
-  const text = [
-    `SEO monthly summary — ${s.newestMonth}`,
-    "",
-    `Google clicks this month: ${s.clicksNewest.toLocaleString()} (${pct(s.momPct)} vs last month)`,
-    `Keywords: +${s.keywordsGained} gained / -${s.keywordsLost} lost`,
-    `New referring domains: ${s.newReferringDomainsSum}`,
-    `Clients by size: Strong ${tc.strong}, Moderate ${tc.moderate}, Small ${tc.small}, Minimal ${tc.minimal}, No data ${tc.no_data}`,
-    s.fallingFast.length > 0 ? `Falling fast: ${s.fallingFast.join(", ")}` : "",
-    s.growingFast.length > 0 ? `Growing fast: ${s.growingFast.join(", ")}` : "",
-    appUrl ? `\nOpen the SEO page: ${appUrl}/seo` : "",
-  ]
-    .filter((line) => line !== "")
-    .join("\n");
-
-  return {
-    subject: `SEO monthly summary — ${s.newestMonth}`,
-    html: layout(`SEO monthly summary — ${s.newestMonth}`, `${s.totalClients} active clients · ${s.oldestMonth} to ${s.newestMonth}`, body, footerText(appUrl)),
-    text,
   };
 }
 

@@ -12,7 +12,6 @@ import {
   RefreshCwIcon,
   SettingsIcon,
   SparklesIcon,
-  TrendingUpIcon,
 } from "lucide-react";
 import { NotConnectedMark, UnverifiedMark } from "@/components/dashboard/data-cell";
 import { PLATFORM_HELP, PLATFORM_LABELS, PLATFORM_ORDER } from "@/lib/connectors/platform-labels";
@@ -23,7 +22,6 @@ const TOC: { id: string; label: string; group: string }[] = [
   { id: "start", label: "Where things are", group: "Basics" },
   { id: "numbers", label: "Reading a number", group: "Basics" },
   { id: "dashboard", label: "The dashboard", group: "Pages" },
-  { id: "seo", label: "SEO & recommendations", group: "Pages" },
   { id: "insights", label: "Insights", group: "Pages" },
   { id: "analysis", label: "AI client analysis", group: "Pages" },
   { id: "clients", label: "Managing clients", group: "Settings" },
@@ -133,7 +131,6 @@ function GoTo({ href, children }: { href: string; children: React.ReactNode }) {
 
 const PAGES = [
   { href: "/", icon: LayoutDashboardIcon, title: "Dashboard", body: "Leads, calls, ad spend and website numbers for every client, last 7 days." },
-  { href: "/seo", icon: TrendingUpIcon, title: "SEO", body: "Google clicks, rankings and keywords by month, plus AI to-do lists per client." },
   { href: "/insights", icon: SparklesIcon, title: "Insights", body: "Who needs a look today, what to expect next week, and a written summary." },
   { href: "/settings/clients", icon: SettingsIcon, title: "Settings", body: "Clients and their accounts, API keys, and who gets the email reports." },
 ];
@@ -252,7 +249,7 @@ export default function DocsPage() {
             rows={[
               { term: "Needs attention", body: "Clients flagged on the Insights page — something isn't updating or a number changed sharply." },
               { term: "Running ads / Tracking calls / Website data", body: "Clients with ad spend, call tracking or Google Analytics numbers this week." },
-              { term: "Not set up", body: "Clients with no leads, calls, ads or Google Analytics connected — usually SEO-only clients, or ones still being set up." },
+              { term: "Not set up", body: "Clients with no leads, calls, ads or Google Analytics connected — usually ones still being set up." },
             ]}
           />
           <p>
@@ -260,38 +257,8 @@ export default function DocsPage() {
             always adds up to the rows you can see.
           </p>
           <Tip>
-            SEO-only clients can be taken off this page altogether — see <a href="#clients" className="font-medium text-primary hover:underline">Shows on</a> below.
+            Clients that don&apos;t need watching here can be taken off this page altogether — see <a href="#clients" className="font-medium text-primary hover:underline">Shows on</a> below.
           </Tip>
-        </Section>
-
-        <Section id="seo" title="SEO & recommendations" icon={TrendingUpIcon} lead="Monthly Google performance per client, from Search Console and Ahrefs.">
-          <Sub>Portfolio</Sub>
-          <p>Each client gets a size tier from last month&apos;s Google clicks, and a trend from the last three months:</p>
-          <div className="flex flex-wrap gap-1.5">
-            <Pill className="border border-success/30 bg-success/10 text-success">Strong</Pill>
-            <Pill className="border border-primary/30 bg-primary/10 text-primary">Moderate</Pill>
-            <Pill className="border border-warning/30 bg-warning/10 text-warning">Small</Pill>
-            <Pill className="border border-destructive/30 bg-destructive/10 text-destructive">Minimal</Pill>
-            <Pill className="border border-border bg-muted text-muted-foreground">No data</Pill>
-          </div>
-          <p>
-            Trends read <strong>Growing fast</strong>, <strong>Growing</strong>, <strong>Stable</strong>,{" "}
-            <strong>Declining</strong> or <strong>Falling fast</strong>. A client with very few clicks shows{" "}
-            <strong>Too little data</strong> rather than a misleading trend. The current month isn&apos;t shown until it&apos;s over.
-          </p>
-          <Sub>Recommendations</Sub>
-          <Steps>
-            {[
-              <>Open the <strong>Recommendations</strong> tab and press <strong>Write N missing</strong>, or <strong>Write</strong> on one client.</>,
-              <>
-                Each item has a priority, a type (content, on-page, technical, links, local), how much work it is, and the
-                page or search it&apos;s about. It&apos;s written from the client&apos;s sitemap, real Search Console queries and the
-                team&apos;s monthly notes.
-              </>,
-              <>Tick items off when done, or <strong>Dismiss</strong> ones that don&apos;t fit. Neither will be suggested again when the list is rewritten.</>,
-              <>Lists older than 30 days are marked <strong>out of date</strong> — use <strong>Refresh out of date</strong> to rewrite them in one go. <strong>Copy list</strong> gives you plain text for email or Slack.</>,
-            ]}
-          </Steps>
         </Section>
 
         <Section id="insights" title="Insights" icon={SparklesIcon} lead="Uses the same numbers as the dashboard to point out what needs a look.">
@@ -348,10 +315,9 @@ export default function DocsPage() {
           </Steps>
           <Sub>Shows on</Sub>
           <p>
-            Each client has two switches, in the list and on its page: <strong>Health</strong> (the dashboard, Insights and
-            the daily summary) and <strong>SEO</strong> (the SEO page, monthly SEO email and recommendations). Turn off what
-            a client isn&apos;t signed up for — numbers keep being collected either way. If some clients only have SEO
-            accounts, a banner offers to hide them all from the health dashboard in one click.
+            Each client has a <strong>Health</strong> switch, in the list and on its page: it decides whether the client
+            shows on the dashboard, Insights and the daily summary. Turn it off for a client that doesn&apos;t need
+            watching there — numbers keep being collected either way.
           </p>
           <Sub>Pause or archive</Sub>
           <Terms
@@ -363,7 +329,7 @@ export default function DocsPage() {
           <Sub>Bulk actions</Sub>
           <p>
             Tick clients (or filter, then tick the header box to select everything shown) and a bar appears at the bottom:
-            show or hide on Health/SEO, pause, resume, check accounts, set a timezone, export to a spreadsheet, archive or
+            show or hide on Health, pause, resume, check accounts, set a timezone, export to a spreadsheet, archive or
             restore. Every change is recorded under each client&apos;s <strong>Recent changes</strong>.
           </p>
         </Section>
@@ -430,7 +396,6 @@ export default function DocsPage() {
           <Terms
             rows={[
               { term: "Daily client summary", body: "Every morning (about 08:30 UTC): who needs a look, what's going well, and anything not updating." },
-              { term: "SEO monthly summary", body: "On the 4th of each month: clicks, keywords gained and lost, and clients rising or falling." },
               { term: "Account access report", body: "Every Monday: accounts not working or still needing access. Platforms marked Not used, or that a client is hidden from, aren't listed." },
             ]}
           />
@@ -476,7 +441,7 @@ export default function DocsPage() {
             {[
               {
                 q: "Why are so many cells a faint dot?",
-                a: "Those accounts aren't connected for that client. SEO-only clients will mostly show dots — hide them from the health dashboard with the Health switch, or connect their other accounts.",
+                a: "Those accounts aren't connected for that client. Clients you don&apos;t track here will mostly show dots — hide them from the health dashboard with the Health switch, or connect their other accounts.",
               },
               {
                 q: "A client shows a red warning — what do I do?",

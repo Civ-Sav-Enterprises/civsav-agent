@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SETTINGS_SESSION_COOKIE, verifySessionCookieValue } from "@/lib/auth/session";
 
 // Every page and API route needs the login, not just /settings: the
-// dashboard, Insights and SEO pages show every client's numbers, and the AI
-// routes (chat, summaries, recommendations) read client data, cost money per
+// dashboard and Insights pages show every client's numbers, and the AI
+// routes (chat, summaries) read client data, cost money per
 // call, and in one case write to the database. They were previously open to
 // anyone with the URL.
 export async function middleware(request: NextRequest) {

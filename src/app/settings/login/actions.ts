@@ -88,7 +88,7 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
   });
 
   const next = formData.get("next");
-  // Any same-site path ("/insights", "/seo"...) now that every page needs the
+  // Any same-site path ("/insights", "/settings/clients"...) now that every page needs the
   // login; "//host" is rejected so this can't become an open redirect.
   redirect(typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/");
 }

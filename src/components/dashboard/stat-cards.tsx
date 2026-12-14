@@ -37,9 +37,6 @@ export interface Stat {
   changeTone?: "up-is-good" | "neutral";
   // One quiet line of context under the number.
   hint?: string;
-  // Colour the number itself by sign (green up, red down) — for stats
-  // that are a change, like the /seo portfolio MoM.
-  signColor?: boolean;
   // Daily values behind the card, drawn as a soft trend line along the
   // bottom edge.
   trend?: (number | null)[];
@@ -48,7 +45,7 @@ export interface Stat {
 
 // A width-filling SVG sparkline — recharts is overkill for a decorative
 // shape with no axes or tooltip. Gaps (null days) break the line.
-function CardTrend({ values, color, compact = false }: { values: (number | null)[]; color: string; compact?: boolean }) {
+function CardTrend({ values, color }: { values: (number | null)[]; color: string }) {
   const known = values.filter((v): v is number => v !== null);
   if (known.length < 2) return null;
   const max = Math.max(...known);
@@ -71,7 +68,7 @@ function CardTrend({ values, color, compact = false }: { values: (number | null)
   const runs = segments.filter((points) => points.length > 0);
   const gradientId = `card-trend-${color.replace(/[^a-z0-9]/gi, "")}`;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn("w-full", compact ? "h-5" : "h-8")} aria-hidden>
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-8 w-full" aria-hidden>
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity={0.18} />
@@ -107,9 +104,7 @@ const TONE_CHIP: Record<NonNullable<Stat["tone"]>, string> = {
   warning: "bg-warning/15 text-warning",
 };
 
-// compact: the denser card for the 6-column layout — smaller number and
-// icon, one-line hint (full text on hover), shorter sparkline.
-function StatCard({ stat, compact = false }: { stat: Stat; compact?: boolean }) {
+function StatCard({ stat }: { stat: Stat }) {
   const animated = useCountUp(stat.value ?? 0);
   const display = stat.value === null ? "—" : FORMATTERS[stat.formatKind](animated);
 
@@ -120,38 +115,21 @@ function StatCard({ stat, compact = false }: { stat: Stat; compact?: boolean }) 
         stat.href && "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md",
       )}
     >
-      <div className={cn("flex flex-1 flex-col", compact ? "gap-1 px-3 pt-2.5 pb-1.5" : "gap-2 p-4 pb-2")}>
+      <div className="flex flex-1 flex-col gap-2 p-4 pb-2">
         <div className="flex items-center justify-between gap-2">
-          <span className={cn("font-medium tracking-wide text-muted-foreground uppercase", compact ? "truncate text-[11px]" : "text-xs")} title={compact ? stat.label : undefined}>
-            {stat.label}
-          </span>
-          <span
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md",
-              compact ? "size-5 [&_svg]:size-3" : "size-7",
-              TONE_CHIP[stat.tone ?? "default"],
-            )}
-          >
+          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{stat.label}</span>
+          <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", TONE_CHIP[stat.tone ?? "default"])}>
             {stat.icon}
           </span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span
-            className={cn(
-              "font-mono tabular-nums text-foreground",
-              compact ? "text-xl" : "text-2xl",
-              stat.signColor && stat.value !== null && stat.value > 0 && "text-success",
-              stat.signColor && stat.value !== null && stat.value < 0 && "text-destructive",
-            )}
-          >
-            {display}
-          </span>
+          <span className="font-mono text-2xl tabular-nums text-foreground">{display}</span>
           {stat.changePct !== undefined && stat.changePct !== null && (
             <ChangePill pct={stat.changePct} tone={stat.changeTone ?? "up-is-good"} />
           )}
         </div>
         {(stat.hint || (stat.changePct !== undefined && stat.changePct !== null)) && (
-          <span className={cn("text-muted-foreground", compact ? "truncate text-[11px]" : "text-xs")} title={compact ? stat.hint : undefined}>
+          <span className="text-xs text-muted-foreground">
             {[stat.changePct !== undefined && stat.changePct !== null ? (stat.changeLabel ?? "vs the week before") : null, stat.hint]
               .filter(Boolean)
               .join(" · ")}
@@ -159,9 +137,9 @@ function StatCard({ stat, compact = false }: { stat: Stat; compact?: boolean }) 
         )}
       </div>
       {stat.trend ? (
-        <CardTrend values={stat.trend} color={stat.trendColor ?? "var(--chart-1)"} compact={compact} />
+        <CardTrend values={stat.trend} color={stat.trendColor ?? "var(--chart-1)"} />
       ) : (
-        <div className={compact ? "h-1" : "h-2"} aria-hidden />
+        <div className="h-2" aria-hidden />
       )}
     </div>
   );
@@ -180,13 +158,11 @@ function StatCard({ stat, compact = false }: { stat: Stat; compact?: boolean }) 
 // doing" glance before scanning individual rows. Derived from the exact
 // same cells the table renders (see sumOkOrUnverified), never a separate
 // fetch, so it can't disagree with what's below it.
-// columns=6 is for pages with two full rows of smaller numbers (the /seo
-// KPI strip, which mirrors the team's Google Sheet); it uses the compact card.
-export function StatCards({ stats, columns = 4 }: { stats: Stat[]; columns?: 4 | 6 }) {
+export function StatCards({ stats }: { stats: Stat[] }) {
   return (
-    <div className={cn("grid grid-cols-2", columns === 6 ? "gap-2 sm:grid-cols-3 xl:grid-cols-6" : "gap-3 sm:grid-cols-4")}>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {stats.map((stat) => (
-        <StatCard key={stat.label} stat={stat} compact={columns === 6} />
+        <StatCard key={stat.label} stat={stat} />
       ))}
     </div>
   );

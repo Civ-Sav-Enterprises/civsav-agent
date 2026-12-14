@@ -2,13 +2,13 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { HeartPulseIcon, TrendingUpIcon } from "lucide-react";
+import { HeartPulseIcon } from "lucide-react";
 import { setClientVisibility } from "@/app/settings/actions";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
 
-type Field = "showOnDashboard" | "showOnSeo";
+type Field = "showOnDashboard";
 
 const OPTIONS: { field: Field; label: string; short: string; hint: string; icon: typeof HeartPulseIcon }[] = [
   {
@@ -18,13 +18,6 @@ const OPTIONS: { field: Field; label: string; short: string; hint: string; icon:
     hint: "Dashboard, Insights and the daily summary",
     icon: HeartPulseIcon,
   },
-  {
-    field: "showOnSeo",
-    label: "SEO",
-    short: "SEO",
-    hint: "SEO page, monthly SEO summary and recommendations",
-    icon: TrendingUpIcon,
-  },
 ];
 
 function useVisibility(clientId: string, clientName: string, initial: Record<Field, boolean>) {
@@ -33,8 +26,8 @@ function useVisibility(clientId: string, clientName: string, initial: Record<Fie
   const [pending, startTransition] = useTransition();
   // Pick up the saved values after a refresh from the server.
   useEffect(
-    () => setValues({ showOnDashboard: initial.showOnDashboard, showOnSeo: initial.showOnSeo }),
-    [initial.showOnDashboard, initial.showOnSeo],
+    () => setValues({ showOnDashboard: initial.showOnDashboard }),
+    [initial.showOnDashboard],
   );
 
   function set(field: Field, value: boolean) {
@@ -63,14 +56,12 @@ export function ClientVisibilityCard({
   clientId,
   clientName,
   showOnDashboard,
-  showOnSeo,
 }: {
   clientId: string;
   clientName: string;
   showOnDashboard: boolean;
-  showOnSeo: boolean;
 }) {
-  const { values, pending, set } = useVisibility(clientId, clientName, { showOnDashboard, showOnSeo });
+  const { values, pending, set } = useVisibility(clientId, clientName, { showOnDashboard });
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
       <div className="flex flex-col gap-0.5">
@@ -115,22 +106,20 @@ export function ClientVisibilityCard({
   );
 }
 
-// Two small toggle chips for the clients list, so many clients can be
+// Small toggle chips for the clients list, so many clients can be
 // switched quickly without opening each one.
 export function ClientVisibilityChips({
   clientId,
   clientName,
   showOnDashboard,
-  showOnSeo,
   disabled = false,
 }: {
   clientId: string;
   clientName: string;
   showOnDashboard: boolean;
-  showOnSeo: boolean;
   disabled?: boolean;
 }) {
-  const { values, pending, set } = useVisibility(clientId, clientName, { showOnDashboard, showOnSeo });
+  const { values, pending, set } = useVisibility(clientId, clientName, { showOnDashboard });
   return (
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       {OPTIONS.map((option) => {

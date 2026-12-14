@@ -3,7 +3,7 @@ export interface SlackPostResult {
   reason?: string;
 }
 
-// The same bot and channel as the monthly SEO digest. `text` is the plain
+// The team's Slack bot and channel. `text` is the plain
 // fallback shown in notifications and search; `blocks` is the rich layout.
 // Optional channel override lets one digest go somewhere else later
 // without a second Slack app.

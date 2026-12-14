@@ -429,7 +429,6 @@ export default async function EditClientPage({
             clientId={client.id}
             clientName={client.name}
             showOnDashboard={client.showOnDashboard}
-            showOnSeo={client.showOnSeo}
           />
 
           <LeadSourcesCard
