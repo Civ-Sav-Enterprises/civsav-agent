@@ -29,7 +29,6 @@ export interface BulkClient {
   active: boolean;
   archived: boolean;
   showOnDashboard: boolean;
-  showOnSeo: boolean;
   accounts: { platform: Platform; active: boolean; verifiedAt: Date | null; verifiedStatus: string | null }[];
   lastUpdatedAt: Date | null;
 }
@@ -52,14 +51,13 @@ function accountWord(a: BulkClient["accounts"][number]): string {
 // A spreadsheet of the selected clients — status, where they show and each
 // account's state — for sharing or working through offline.
 function downloadCsv(rows: BulkClient[]) {
-  const header = ["Client", "Status", "Timezone", "Health dashboard", "SEO", "Accounts", "Last updated"];
+  const header = ["Client", "Status", "Timezone", "Health dashboard", "Accounts", "Last updated"];
   const lines = rows.map((c) =>
     [
       c.name,
       c.archived ? "Archived" : c.active ? "Active" : "Paused",
       c.timezone,
       c.showOnDashboard ? "Yes" : "No",
-      c.showOnSeo ? "Yes" : "No",
       c.accounts.map((a) => `${PLATFORM_LABELS[a.platform]}: ${accountWord(a)}`).join("; "),
       c.lastUpdatedAt ? c.lastUpdatedAt.toISOString().slice(0, 16).replace("T", " ") : "Never",
     ]
@@ -176,8 +174,6 @@ export function ClientsBulkBar({
               [
                 { action: { kind: "showOnDashboard", value: true }, label: "Show on Health dashboard", done: "now on the health dashboard" },
                 { action: { kind: "showOnDashboard", value: false }, label: "Hide from Health dashboard", done: "hidden from the health dashboard" },
-                { action: { kind: "showOnSeo", value: true }, label: "Show on SEO", done: "now on SEO" },
-                { action: { kind: "showOnSeo", value: false }, label: "Hide from SEO", done: "hidden from SEO" },
               ] as const
             ).map((item) => (
               <button

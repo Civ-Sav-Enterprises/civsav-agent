@@ -16,7 +16,6 @@ import {
   PanelLeftOpenIcon,
   SearchIcon,
   SparklesIcon,
-  TrendingUpIcon,
   UserCogIcon,
   UsersIcon,
   ZapIcon,
@@ -47,7 +46,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Overview",
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboardIcon },
-      { href: "/seo", label: "SEO", icon: TrendingUpIcon },
       { href: "/insights", label: "Insights", icon: SparklesIcon, badge: "attention" },
     ],
   },

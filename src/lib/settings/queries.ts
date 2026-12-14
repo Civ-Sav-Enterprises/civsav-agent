@@ -24,7 +24,6 @@ export interface ClientWithAccounts {
   active: boolean;
   archived: boolean;
   showOnDashboard: boolean;
-  showOnSeo: boolean;
   // Platforms marked "Not used" for this client.
   excludedPlatforms: Platform[];
   accounts: ClientAccountSummary[];
@@ -73,7 +72,6 @@ export async function listClientsWithAccounts(): Promise<ClientWithAccounts[]> {
     active: client.active,
     archived: client.archivedAt !== null,
     showOnDashboard: client.showOnDashboard,
-    showOnSeo: client.showOnSeo,
     excludedPlatforms: (client.excludedPlatforms ?? []) as Platform[],
     accounts: byClient.get(client.id) ?? [],
     lastUpdatedAt: lastUpdateByClient.get(client.id) ? new Date(lastUpdateByClient.get(client.id)!) : null,

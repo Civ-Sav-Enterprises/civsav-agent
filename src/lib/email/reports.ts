@@ -4,18 +4,16 @@ import { getDb } from "../db";
 import { reportRecipients } from "../db/schema";
 import { sendEmail, type EmailMessage, type EmailSendResult } from "./resend";
 
-export type ReportKind = "daily" | "monthlySeo" | "access" | "monthlyAnalysis";
+export type ReportKind = "daily" | "access" | "monthlyAnalysis";
 
 export async function getReportRecipients(kind: ReportKind): Promise<string[]> {
   const db = await getDb();
   const column =
     kind === "daily"
       ? reportRecipients.dailySummary
-      : kind === "monthlySeo"
-        ? reportRecipients.monthlySeo
-        : kind === "monthlyAnalysis"
-          ? reportRecipients.monthlyAnalysis
-          : reportRecipients.accessReport;
+      : kind === "monthlyAnalysis"
+        ? reportRecipients.monthlyAnalysis
+        : reportRecipients.accessReport;
   const rows = await db
     .select({ email: reportRecipients.email })
     .from(reportRecipients)

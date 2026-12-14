@@ -10,7 +10,6 @@ import {
   ArrowUpIcon,
   CheckCheckIcon,
   ExternalLinkIcon,
-  EyeOffIcon,
   MoreHorizontalIcon,
   PauseIcon,
   PlayIcon,
@@ -23,12 +22,10 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
 import {
   deactivateClient,
-  hideSeoOnlyFromDashboard,
   reactivateClient,
   unarchiveClient,
   verifyAllMappings,
 } from "@/app/settings/actions";
-import { isSeoOnly } from "@/lib/settings/seo-only";
 import { formatRelativeTime } from "@/lib/dashboard/format";
 import { Input } from "@/components/ui/input";
 import { SegmentedFilter } from "@/components/ui/segmented-filter";
@@ -57,7 +54,6 @@ interface ClientListItem {
   active: boolean;
   archived: boolean;
   showOnDashboard: boolean;
-  showOnSeo: boolean;
   excludedPlatforms: Platform[];
   accounts: ClientAccount[];
   lastUpdatedAt: Date | null;
@@ -114,15 +110,14 @@ const SHORT_LABEL: Record<Platform, string> = {
   openphone: "Phone",
 };
 
-type StatusFilter = "all" | "attention" | "unchecked" | "none" | "seo_only" | "health_only" | "paused" | "archived";
+type StatusFilter = "all" | "attention" | "unchecked" | "none" | "hidden" | "paused" | "archived";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "attention", label: "Needs attention" },
   { value: "unchecked", label: "Not checked" },
   { value: "none", label: "No accounts" },
-  { value: "seo_only", label: "SEO only" },
-  { value: "health_only", label: "Health only" },
+  { value: "hidden", label: "Hidden from dashboard" },
   { value: "paused", label: "Paused" },
   { value: "archived", label: "Archived" },
 ];
@@ -141,8 +136,7 @@ function matchesStatus(client: ClientListItem, filter: StatusFilter) {
   if (filter === "attention") return needsAttention(client);
   if (filter === "unchecked") return hasUnchecked(client);
   if (filter === "none") return client.accounts.length === 0;
-  if (filter === "seo_only") return client.showOnSeo && !client.showOnDashboard;
-  if (filter === "health_only") return client.showOnDashboard && !client.showOnSeo;
+  if (filter === "hidden") return !client.showOnDashboard;
   if (filter === "paused") return !client.active;
   return true;
 }
@@ -207,8 +201,7 @@ export function ClientsList({ clients }: { clients: ClientListItem[] }) {
         attention: live.filter(needsAttention).length,
         unchecked: live.filter(hasUnchecked).length,
         none: live.filter((c) => c.accounts.length === 0).length,
-        seo_only: live.filter((c) => c.showOnSeo && !c.showOnDashboard).length,
-        health_only: live.filter((c) => c.showOnDashboard && !c.showOnSeo).length,
+        hidden: live.filter((c) => !c.showOnDashboard).length,
         paused: live.filter((c) => !c.active).length,
         archived: clients.length - live.length,
       };
@@ -258,46 +251,10 @@ export function ClientsList({ clients }: { clients: ClientListItem[] }) {
     });
   }
 
-  // SEO-only clients still listed on the health dashboard, where they only
-  // ever show dots — offered as one click instead of one per client.
-  const seoOnlyOnDashboard = clients.filter((c) => !c.archived && c.showOnDashboard && isSeoOnly(c.accounts));
-  const [hiding, startHiding] = useTransition();
-  function hideSeoOnly() {
-    startHiding(async () => {
-      const result = await hideSeoOnlyFromDashboard();
-      router.refresh();
-      toast(
-        result.count > 0
-          ? {
-              variant: "success",
-              title: `${result.count} SEO-only ${result.count === 1 ? "client" : "clients"} hidden from the health dashboard`,
-              description: "They're still on the SEO page. Click Health on any of them to bring it back.",
-            }
-          : { variant: "default", title: "Nothing to change", description: "No SEO-only clients are on the health dashboard." },
-      );
-    });
-  }
-
   return (
     <TooltipProvider>
       {/* Room at the bottom so the floating bulk bar never covers the last rows. */}
       <div className={cn("flex flex-col gap-3", selectedIds.size > 0 && "pb-20")}>
-        {seoOnlyOnDashboard.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-foreground">
-              <span className="font-medium">
-                {seoOnlyOnDashboard.length} {seoOnlyOnDashboard.length === 1 ? "client has" : "clients have"} only SEO accounts
-              </span>{" "}
-              <span className="text-muted-foreground">
-                but {seoOnlyOnDashboard.length === 1 ? "is" : "are"} still on the health dashboard, where there&apos;s nothing to show.
-              </span>
-            </p>
-            <Button type="button" size="sm" onClick={hideSeoOnly} disabled={hiding} className="shrink-0">
-              <EyeOffIcon className="size-3.5" />
-              {hiding ? "Hiding…" : `Hide ${seoOnlyOnDashboard.length} from health dashboard`}
-            </Button>
-          </div>
-        )}
         {clients.length > 0 && (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SegmentedFilter
@@ -307,7 +264,7 @@ export function ClientsList({ clients }: { clients: ClientListItem[] }) {
               options={STATUS_FILTERS.filter(
                 // Only shown once something is in them, so the bar stays short.
                 (f) =>
-                  !["archived", "seo_only", "health_only"].includes(f.value) ||
+                  !["archived", "hidden"].includes(f.value) ||
                   counts[f.value] > 0 ||
                   status === f.value,
               ).map((f) => ({ ...f, count: counts[f.value], alert: f.value === "attention" }))}
@@ -634,7 +591,6 @@ function ClientRow({
           clientId={client.id}
           clientName={client.name}
           showOnDashboard={client.showOnDashboard}
-          showOnSeo={client.showOnSeo}
           disabled={client.archived}
         />
       </TableCell>

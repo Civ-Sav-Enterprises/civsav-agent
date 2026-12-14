@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClockIcon, CheckIcon, ClipboardListIcon, MailIcon, PlusIcon, SendIcon, SparklesIcon, SunriseIcon, Trash2Icon, TrendingUpIcon } from "lucide-react";
+import { CalendarClockIcon, CheckIcon, ClipboardListIcon, MailIcon, PlusIcon, SendIcon, SparklesIcon, SunriseIcon, Trash2Icon } from "lucide-react";
 import {
   addReportRecipient,
   removeReportRecipient,
@@ -20,12 +20,11 @@ export interface RecipientRow {
   id: string;
   email: string;
   dailySummary: boolean;
-  monthlySeo: boolean;
   accessReport: boolean;
   monthlyAnalysis: boolean;
 }
 
-type ReportField = "dailySummary" | "monthlySeo" | "accessReport" | "monthlyAnalysis";
+type ReportField = "dailySummary" | "accessReport" | "monthlyAnalysis";
 
 export interface ReportSchedule {
   // Already formatted on the server ("Tomorrow, 08:30 UTC"), so the page
@@ -35,7 +34,7 @@ export interface ReportSchedule {
 
 const REPORTS: {
   key: ReportField;
-  kind: "daily" | "monthlySeo" | "access" | "monthlyAnalysis";
+  kind: "daily" | "access" | "monthlyAnalysis";
   label: string;
   short: string;
   schedule: string;
@@ -53,17 +52,6 @@ const REPORTS: {
     description: "What changed yesterday, who needs a look and what's going well.",
     icon: SunriseIcon,
     accent: "bg-primary/10 text-primary",
-    defaultOn: true,
-  },
-  {
-    key: "monthlySeo",
-    kind: "monthlySeo",
-    label: "SEO monthly summary",
-    short: "SEO",
-    schedule: "4th of each month",
-    description: "Google clicks, keywords gained and lost, and clients rising or falling.",
-    icon: TrendingUpIcon,
-    accent: "bg-success/10 text-success",
     defaultOn: true,
   },
   {
@@ -163,7 +151,6 @@ function AddRecipientRow() {
   const [email, setEmail] = useState("");
   const [picked, setPicked] = useState<Record<ReportField, boolean>>({
     dailySummary: true,
-    monthlySeo: true,
     accessReport: false,
     monthlyAnalysis: true,
   });
@@ -247,7 +234,7 @@ function RecipientItem({ row }: { row: RecipientRow }) {
     });
   }
 
-  const none = !values.dailySummary && !values.monthlySeo && !values.accessReport && !values.monthlyAnalysis;
+  const none = !values.dailySummary && !values.accessReport && !values.monthlyAnalysis;
 
   return (
     <tr className={cn("border-b border-border transition-colors last:border-b-0 hover:bg-muted/30", pending && "opacity-70")}>
@@ -304,14 +291,13 @@ export function EmailReportsManager({
 }) {
   const counts: Record<ReportField, number> = {
     dailySummary: recipients.filter((r) => r.dailySummary).length,
-    monthlySeo: recipients.filter((r) => r.monthlySeo).length,
     accessReport: recipients.filter((r) => r.accessReport).length,
     monthlyAnalysis: recipients.filter((r) => r.monthlyAnalysis).length,
   };
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-3">
         {REPORTS.map((report) => (
           <ReportCard
             key={report.key}

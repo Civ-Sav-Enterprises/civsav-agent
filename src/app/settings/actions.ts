@@ -9,7 +9,6 @@ import { getDb } from "@/lib/db";
 import { clients, clientPlatformAccounts } from "@/lib/db/schema";
 import { logChange, logChanges } from "@/lib/settings/audit";
 import { externalIdSchemas, isPlatform, isUuid, isValidCredentialLabel } from "@/lib/settings/validation";
-import { isSeoOnly } from "@/lib/settings/seo-only";
 import { connectorRegistry } from "@/lib/connectors/registry";
 import { getAllDiscoveredAccounts, type DiscoveredAccounts } from "@/lib/connectors/discovery-cache";
 import { getAccessInfo, type AccessInfo } from "@/lib/connectors/access-info";
@@ -94,7 +93,7 @@ export async function updateClient(
 
 // Archive: for clients we no longer work with. Hidden from Settings by
 // default, and paused (active = false), so every active-only query — the
-// dashboard, SEO, Insights, AI summaries, the daily and monthly syncs, the
+// dashboard, Insights, AI summaries, the daily and monthly syncs, the
 // digest, "Check all accounts" — leaves them out. Nothing is deleted;
 // unarchiveClient brings the client straight back.
 export async function archiveClient(clientId: string): Promise<void> {
@@ -113,7 +112,6 @@ export async function archiveClient(clientId: string): Promise<void> {
   revalidatePath("/settings/clients");
   revalidatePath(`/settings/clients/${clientId}`);
   revalidatePath("/");
-  revalidatePath("/seo");
   revalidatePath("/insights");
 }
 
@@ -135,13 +133,11 @@ export async function unarchiveClient(clientId: string): Promise<void> {
   revalidatePath("/settings/clients");
   revalidatePath(`/settings/clients/${clientId}`);
   revalidatePath("/");
-  revalidatePath("/seo");
   revalidatePath("/insights");
 }
 
 export type BulkClientAction =
   | { kind: "showOnDashboard"; value: boolean }
-  | { kind: "showOnSeo"; value: boolean }
   | { kind: "pause" }
   | { kind: "resume" }
   | { kind: "archive" }
@@ -163,7 +159,7 @@ export async function bulkUpdateClients(
   if (action.kind === "timezone" && (typeof action.value !== "string" || !isValidTimezone(action.value))) {
     return { changed: 0, error: "That timezone isn't recognised." };
   }
-  if ((action.kind === "showOnDashboard" || action.kind === "showOnSeo") && typeof action.value !== "boolean") {
+  if (action.kind === "showOnDashboard" && typeof action.value !== "boolean") {
     return { changed: 0, error: BAD_TARGET };
   }
 
@@ -182,12 +178,6 @@ export async function bulkUpdateClients(
         if (c.showOnDashboard !== action.value) {
           patch = { showOnDashboard: action.value };
           log.push({ field: "show_on_dashboard", oldValue: String(c.showOnDashboard), newValue: String(action.value) });
-        }
-        break;
-      case "showOnSeo":
-        if (c.showOnSeo !== action.value) {
-          patch = { showOnSeo: action.value };
-          log.push({ field: "show_on_seo", oldValue: String(c.showOnSeo), newValue: String(action.value) });
         }
         break;
       case "pause":
@@ -235,7 +225,6 @@ export async function bulkUpdateClients(
 
   revalidatePath("/settings/clients");
   revalidatePath("/");
-  revalidatePath("/seo");
   revalidatePath("/insights");
   return { changed };
 }
@@ -378,15 +367,15 @@ export async function upsertMapping(
   return { verify };
 }
 
-// The "Health dashboard" / "SEO" switches: which pages a client is listed
-// on. Numbers keep being collected either way.
+// The "Health dashboard" switch: whether a client is listed on the
+// dashboard. Numbers keep being collected either way.
 export async function setClientVisibility(
   clientId: string,
-  field: "showOnDashboard" | "showOnSeo",
+  field: "showOnDashboard",
   value: boolean,
 ): Promise<{ error?: string }> {
   const session = await requireSession();
-  if (!isUuid(clientId) || (field !== "showOnDashboard" && field !== "showOnSeo") || typeof value !== "boolean") {
+  if (!isUuid(clientId) || field !== "showOnDashboard" || typeof value !== "boolean") {
     return { error: BAD_TARGET };
   }
   const db = await getDb();
@@ -396,12 +385,12 @@ export async function setClientVisibility(
 
   await db
     .update(clients)
-    .set(field === "showOnDashboard" ? { showOnDashboard: value } : { showOnSeo: value })
+    .set({ showOnDashboard: value })
     .where(eq(clients.id, clientId));
   await logChange(db, {
     userEmail: session.email,
     clientId,
-    field: field === "showOnDashboard" ? "show_on_dashboard" : "show_on_seo",
+    field: "show_on_dashboard",
     oldValue: String(existing[field]),
     newValue: String(value),
   });
@@ -409,48 +398,8 @@ export async function setClientVisibility(
   revalidatePath(`/settings/clients/${clientId}`);
   revalidatePath("/settings/clients");
   revalidatePath("/");
-  revalidatePath("/seo");
   revalidatePath("/insights");
   return {};
-}
-
-// One click from the clients list: turns the health dashboard off for every
-// live client whose only accounts are SEO ones (Search Console / Ahrefs).
-// They stay on the SEO page; switching one back on is a single click.
-export async function hideSeoOnlyFromDashboard(): Promise<{ count: number; names: string[] }> {
-  const session = await requireSession();
-  const db = await getDb();
-  const [clientRows, mappingRows] = await Promise.all([
-    db
-      .select({ id: clients.id, name: clients.name, archivedAt: clients.archivedAt, showOnDashboard: clients.showOnDashboard })
-      .from(clients),
-    db.select({ clientId: clientPlatformAccounts.clientId, platform: clientPlatformAccounts.platform }).from(clientPlatformAccounts),
-  ]);
-  const byClient = new Map<string, { platform: Platform }[]>();
-  for (const m of mappingRows) byClient.set(m.clientId, [...(byClient.get(m.clientId) ?? []), { platform: m.platform }]);
-
-  const targets = clientRows.filter((c) => c.archivedAt === null && c.showOnDashboard && isSeoOnly(byClient.get(c.id) ?? []));
-  if (targets.length === 0) return { count: 0, names: [] };
-
-  await db
-    .update(clients)
-    .set({ showOnDashboard: false })
-    .where(inArray(clients.id, targets.map((c) => c.id)));
-  await logChanges(
-    db,
-    targets.map((c) => ({
-      userEmail: session.email,
-      clientId: c.id,
-      field: "show_on_dashboard",
-      oldValue: "true",
-      newValue: "false",
-    })),
-  );
-
-  revalidatePath("/settings/clients");
-  revalidatePath("/");
-  revalidatePath("/insights");
-  return { count: targets.length, names: targets.map((c) => c.name) };
 }
 
 // "Not used" on a platform the client simply doesn't have (no GA4, no
@@ -745,7 +694,6 @@ export async function finishBackfill(): Promise<void> {
   await requireSession();
   revalidatePath("/settings/clients");
   revalidatePath("/");
-  revalidatePath("/seo");
 }
 
 export interface NewMappingInput {
