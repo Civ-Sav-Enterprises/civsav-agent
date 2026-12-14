@@ -2,7 +2,7 @@
 // sharply, judged against that client's own normal — a client that gets
 // ten leads a day is "stopped" after one empty day, one that gets a lead a
 // week isn't until weeks have passed. Pure: the caller builds each daily
-// series from stored snapshots (series.ts) and handles state and
+// series from stored snapshots (collect.ts, series.ts) and handles state and
 // notifications (run.ts).
 
 export type LeadAlertKind = "stopped" | "drop" | "source_stopped" | "data_missing";
