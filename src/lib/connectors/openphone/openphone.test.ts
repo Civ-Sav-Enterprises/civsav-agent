@@ -329,7 +329,7 @@ describe("openPhoneConnector.fetch — picks the key matching the mapping's cred
 // calls fan-out this forces, which the fixture-mode happy-path test above
 // never touches (fixture mode returns canned JSON directly, bypassing
 // client.ts entirely).
-describe("openPhoneConnector.fetch — real-API fan-out (resolve -> conversations -> calls)", () => {
+describe("openPhoneConnector.fetch — v1 fallback fan-out (resolve -> conversations -> calls)", () => {
   beforeEach(() => {
     delete process.env.CONNECTOR_MODE;
     fetchMock.mockReset();
@@ -345,6 +345,8 @@ describe("openPhoneConnector.fetch — real-API fan-out (resolve -> conversation
   it("resolves the number to its PN id, discovers participants via conversations, then fetches and combines calls per participant", async () => {
     fetchMock.mockImplementation((url: URL) => {
       const path = url.pathname;
+      // The current API version isn't available: fall back to v1.
+      if (path === "/calls") return Promise.resolve(mockResponse(404));
       if (path.endsWith("/phone-numbers")) {
         return Promise.resolve(mockResponse(200, { data: [{ id: "PNabc123", number: "+14155551234" }] }));
       }
@@ -384,14 +386,16 @@ describe("openPhoneConnector.fetch — real-API fan-out (resolve -> conversation
     if (result.status !== "ok") throw new Error("expected ok");
     expect(result.data.totalCalls).toBe(2);
     expect(result.data.missedCalls).toBe(1);
-    // 1 phone-numbers lookup + 1 conversations page + 1 calls request per
-    // participant (2 participants).
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    // 1 phone-numbers lookup + 1 current-version try + 1 conversations
+    // page + 1 calls request per participant (2 participants).
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("dedupes a participant appearing in more than one conversation into a single /calls request", async () => {
     fetchMock.mockImplementation((url: URL) => {
       const path = url.pathname;
+      // The current API version isn't available: fall back to v1.
+      if (path === "/calls") return Promise.resolve(mockResponse(404));
       if (path.endsWith("/phone-numbers")) {
         return Promise.resolve(mockResponse(200, { data: [{ id: "PNabc123", number: "+14155551234" }] }));
       }
@@ -417,14 +421,16 @@ describe("openPhoneConnector.fetch — real-API fan-out (resolve -> conversation
     const result = await openPhoneConnector.fetch(account, range);
 
     expect(result.status).toBe("ok");
-    // 1 phone-numbers + 1 conversations page + exactly 1 calls request
-    // (not 2) for the one distinct participant.
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // 1 phone-numbers + 1 current-version try + 1 conversations page +
+    // exactly 1 calls request (not 2) for the one distinct participant.
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("follows nextPageToken across multiple conversation pages", async () => {
     fetchMock.mockImplementation((url: URL) => {
       const path = url.pathname;
+      // The current API version isn't available: fall back to v1.
+      if (path === "/calls") return Promise.resolve(mockResponse(404));
       if (path.endsWith("/phone-numbers")) {
         return Promise.resolve(mockResponse(200, { data: [{ id: "PNabc123", number: "+14155551234" }] }));
       }
@@ -467,5 +473,78 @@ describe("openPhoneConnector.fetch — real-API fan-out (resolve -> conversation
     if (result.status !== "error") throw new Error("expected error");
     expect(result.error).toMatch(/No OpenPhone number found/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The current API version lists every call on the number in the window —
+// including calls from people who'd called before, which the v1
+// conversations route could miss.
+describe("openPhoneConnector.fetch — current API version (one query per number)", () => {
+  beforeEach(() => {
+    delete process.env.CONNECTOR_MODE;
+    fetchMock.mockReset();
+    process.env.OPENPHONE_API_BASE_URL = "https://api.openphone.com/v1";
+    process.env.OPENPHONE_API_KEY = "test-key";
+  });
+
+  afterEach(() => {
+    delete process.env.OPENPHONE_API_BASE_URL;
+    delete process.env.OPENPHONE_API_KEY;
+  });
+
+  it("lists every call on the number for the window, following the cursor, without the conversations route", async () => {
+    fetchMock.mockImplementation((url: URL, init: RequestInit) => {
+      const path = url.pathname;
+      if (path.endsWith("/phone-numbers")) {
+        return Promise.resolve(mockResponse(200, { data: [{ id: "PNabc123", number: "+14155551234" }] }));
+      }
+      if (path === "/calls") {
+        expect((init.headers as Record<string, string>)["Quo-Api-Version"]).toBe("2026-03-30");
+        expect(url.searchParams.get("phoneNumberId")).toBe("PNabc123");
+        expect(url.searchParams.get("createdAt[gte]")).toBe(range.start.toISOString());
+        expect(url.searchParams.get("createdAt[lte]")).toBe(range.end.toISOString());
+        if (!url.searchParams.get("after")) {
+          return Promise.resolve(
+            mockResponse(200, {
+              data: [
+                { id: "AC001", status: "completed", duration: 100, forwardedFrom: null, forwardedTo: null },
+                { id: "AC002", status: "missed", duration: 0, forwardedFrom: null, forwardedTo: null },
+              ],
+              nextCursor: "c2",
+            }),
+          );
+        }
+        expect(url.searchParams.get("after")).toBe("c2");
+        return Promise.resolve(
+          mockResponse(200, {
+            data: [{ id: "AC003", status: "completed", duration: 50, forwardedFrom: null, forwardedTo: null }],
+            nextCursor: null,
+          }),
+        );
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    const result = await openPhoneConnector.fetch(account, range);
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") throw new Error("expected ok");
+    expect(result.data.totalCalls).toBe(3);
+    expect(result.data.missedCalls).toBe(1);
+    // 1 phone-numbers lookup + 2 call pages, no conversations.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns error (not zero calls) when the current version fails for another reason", async () => {
+    fetchMock.mockImplementation((url: URL) => {
+      if (url.pathname.endsWith("/phone-numbers")) {
+        return Promise.resolve(mockResponse(200, { data: [{ id: "PNabc123", number: "+14155551234" }] }));
+      }
+      return Promise.resolve(mockResponse(401));
+    });
+
+    const result = await openPhoneConnector.fetch(account, range);
+
+    expect(result.status).toBe("error");
   });
 });
