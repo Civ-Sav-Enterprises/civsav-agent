@@ -111,6 +111,49 @@ interface ConversationEntry {
   participants: string[];
 }
 
+// The current API version (2026-03-30) lists every call on a number in a
+// time window directly — no per-caller fan-out. Its paths sit at the API
+// root, not under /v1.
+const API_VERSION = "2026-03-30";
+
+function apiRoot(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+}
+
+// Every call on the number created in the window, or null when this API
+// version isn't available here (400/404), so the caller can fall back.
+async function listCallsForNumber(
+  baseUrl: string,
+  apiKey: string,
+  phoneNumberId: string,
+  rangeStart: string,
+  rangeEnd: string,
+): Promise<unknown[] | null> {
+  const calls: unknown[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; ; page++) {
+    const url = new URL(`${apiRoot(baseUrl)}/calls`);
+    url.searchParams.set("phoneNumberId", phoneNumberId);
+    url.searchParams.set("createdAt[gte]", rangeStart);
+    url.searchParams.set("createdAt[lte]", rangeEnd);
+    url.searchParams.set("limit", "50");
+    if (cursor) url.searchParams.set("after", cursor);
+    await rateLimiter.wait();
+    const response = await fetchWithRetry(url, {
+      headers: { Authorization: `Bearer ${apiKey}`, "Quo-Api-Version": API_VERSION },
+    });
+    if (page === 0 && (response.status === 400 || response.status === 404)) return null;
+    if (!response.ok) {
+      throw new HttpError(response.status, `${response.status} ${response.statusText}`);
+    }
+    const body = (await response.json()) as { data?: unknown[]; nextCursor?: string | null };
+    calls.push(...(body.data ?? []));
+    if (!body.nextCursor) break;
+    cursor = body.nextCursor;
+  }
+  return calls;
+}
+
 export const openPhoneProvider: Telephony = {
   async fetchCallSummary(account: PlatformAccount, range: DateRange): Promise<unknown> {
     if (process.env.CONNECTOR_MODE === "fixture") {
@@ -135,6 +178,13 @@ export const openPhoneProvider: Telephony = {
     const rangeStart = range.start.toISOString();
     const rangeEnd = range.end.toISOString();
 
+    const direct = await listCallsForNumber(baseUrl, apiKey, phoneNumberId, rangeStart, rangeEnd);
+    if (direct) return { calls: direct };
+
+    // Fallback, the deprecated v1 API. It finds calls through conversations
+    // "updated" in the window, and its docs don't say a new call updates a
+    // conversation — so calls from people who'd called before can be
+    // missed. Only used when the current version isn't available.
     // /v1/calls has no bulk mode — it's hard-scoped to one participant's
     // 1:1 conversation per query (confirmed against the real API and
     // docs). So this first enumerates every conversation active in the
